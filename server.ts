@@ -23,6 +23,16 @@ interface ReceiptScanBody {
   mimeType?: unknown;
 }
 
+interface SosChatMessageInput {
+  role?: unknown;
+  text?: unknown;
+}
+
+interface SosChatBody {
+  lang?: unknown;
+  messages?: unknown;
+}
+
 interface ReceiptOcrResult {
   status: "found" | "not_found" | "unreadable";
   detectedAmount: number | null;
@@ -422,6 +432,148 @@ async function startServer() {
         message: "Unable to process receipt image right now.",
       });
     }
+  });
+
+  app.post("/api/sos-chat", async (req: Request, res: Response) => {
+    const body = req.body as SosChatBody;
+    const lang = body?.lang === "ar" ? "ar" : body?.lang === "fr" ? "fr" : null;
+
+    if (!lang) {
+      res.status(400).json({
+        error: "INVALID_LANGUAGE",
+        message: "Language must be 'fr' or 'ar'.",
+      });
+      return;
+    }
+
+    if (
+      !Array.isArray(body?.messages) ||
+      body.messages.length === 0 ||
+      body.messages.length > 12
+    ) {
+      res.status(400).json({
+        error: "INVALID_MESSAGES",
+        message: "Conversation must contain between 1 and 12 messages.",
+      });
+      return;
+    }
+
+    const sanitizedTurns: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+    for (const rawMsg of body.messages as SosChatMessageInput[]) {
+      const role =
+        rawMsg?.role === "user"
+          ? "user"
+          : rawMsg?.role === "assistant"
+            ? "model"
+            : null;
+      const text = typeof rawMsg?.text === "string" ? rawMsg.text.trim() : "";
+      if (!role || text.length === 0 || text.length > 600) {
+        res.status(400).json({
+          error: "INVALID_MESSAGE_ITEM",
+          message: "Each message must include a valid role and non-empty text (max 600 chars).",
+        });
+        return;
+      }
+      sanitizedTurns.push({ role, parts: [{ text }] });
+    }
+
+    if (sanitizedTurns[sanitizedTurns.length - 1].role !== "user") {
+      res.status(400).json({
+        error: "INVALID_CONVERSATION_ORDER",
+        message: "The latest message must come from the user.",
+      });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: "CHAT_UNAVAILABLE",
+        message: "Assistant service is not configured on this server.",
+      });
+      return;
+    }
+
+    const systemInstruction = [
+      lang === "ar"
+        ? "أنت المساعد التعريفي لحملة «تبرع طوعي SOS / عملية 1 دينار» في النموذج التضامني لقرى الأطفال SOS تونس. أجب دائمًا باللغة العربية الواضحة والدافئة والمحترمة في جملتين إلى أربع جمل مركزة."
+        : "Tu es l'assistant d'information de l'opération « Don volontaire SOS / 1 Dinar » pour le prototype solidaire dédié à SOS Villages d'Enfants Tunisie. Réponds toujours en français chaleureux, clair et bienveillant en 2 à 4 phrases concises.",
+      "",
+      "VERIFIED FACTS (sosve.tn — ONLY rely on these verified facts and never invent statistics or personal stories):",
+      "- Organization: Association Tunisienne des Villages d'Enfants SOS (ATVSOS), founded in Tunisia in 1981 to protect and raise children without parental care or in vulnerable family situations inside stable family-style homes with SOS mothers.",
+      "- Four SOS Villages in Tunisia: Gammarth (northern suburbs of Tunis, first village opened in the 1980s), Akouda (near Sousse in the Sahel), Siliana (North-West Tunisia, including educational/kindergarten programs), and Mahrès (Sfax governorate).",
+      "- Opération « Don volontaire SOS » / 1 Dinar: Authorized officially with partner Tunisian supermarkets (such as Magasin Général / MG, Carrefour, Monoprix, Géant). At checkout, shoppers can voluntarily add 1 DT or more, printed transparently on the receipt as « DON VOLONTAI » / « Don volontaire SOS ».",
+      "- Purpose: All collected checkout donations go toward SOS Villages d'Enfants Tunisie to fight school dropout and provide school supplies (notebooks, pens), textbooks/reading support, and safe school transport.",
+      "- Important boundaries: This website is an informational thank-you prototype built for the Code for a Cause hackathon (SOS SUP'COM), NOT the official SOS website. It never processes payments, never collects donations online, and never stores receipt images or banking info.",
+      "- Official channels: For official online donations, child sponsorship, or fiscal receipts for supermarket donations, direct users to the official site https://www.sosve.tn or SOS donor support (+216 58 371 002).",
+    ].join("\n");
+
+    const chatModels: Array<{
+      model: string;
+      thinkingLevel?: ThinkingLevel;
+      delayMs: number;
+    }> = [
+      { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, delayMs: 0 },
+      { model: "gemini-3.1-flash-lite", delayMs: 350 },
+    ];
+
+    let lastError: unknown;
+    for (const attempt of chatModels) {
+      if (attempt.delayMs > 0) {
+        await sleep(attempt.delayMs);
+      }
+      try {
+        const response = await ai.models.generateContent({
+          model: attempt.model,
+          contents: sanitizedTurns,
+          config: {
+            systemInstruction,
+            ...(attempt.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
+              : {}),
+          },
+        });
+
+        const reply = (response.text ?? "").trim();
+        if (!reply) {
+          res.status(502).json({
+            error: "EMPTY_CHAT_RESPONSE",
+            message: "Unable to generate a response right now.",
+          });
+          return;
+        }
+
+        res.json({ reply });
+        return;
+      } catch (err) {
+        lastError = err;
+        if (!isTransientError(err)) {
+          break;
+        }
+      }
+    }
+
+    const errMsg = lastError instanceof Error ? lastError.message : String(lastError);
+    console.error("[SOS Chat error]:", errMsg);
+    const isQuota = /429|RESOURCE_EXHAUSTED/i.test(errMsg);
+    const isAuth = /403|PERMISSION_DENIED|API_KEY_INVALID|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(errMsg);
+    const isUnavailable = /503|UNAVAILABLE|high demand|timeout/i.test(errMsg);
+    const statusCode = isAuth ? 403 : isQuota ? 429 : isUnavailable ? 503 : 502;
+    const errorCode = isAuth
+      ? "CHAT_API_KEY_INVALID"
+      : isQuota
+        ? "CHAT_QUOTA_EXCEEDED"
+        : isUnavailable
+          ? "CHAT_UPSTREAM_BUSY"
+          : "CHAT_UPSTREAM_ERROR";
+    res.status(statusCode).json({
+      error: errorCode,
+      message: isAuth
+        ? "Gemini API key permission or configuration issue. Check Settings > Secrets."
+        : isQuota
+          ? "Gemini API quota exceeded right now."
+          : "Unable to reach the SOS assistant right now.",
+    });
   });
 
   if (process.env.NODE_ENV !== "production") {

@@ -36,3 +36,13 @@ export interface JourneyStopInfo {
 }
 
 export type MosaicRegionId = "supplies" | "books" | "bus" | "school";
+
+export interface SosChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface SosChatResponse {
+  reply: string;
+}

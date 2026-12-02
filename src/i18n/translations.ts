@@ -126,13 +126,17 @@ export const COPY = {
       ar: "قرى الأطفال SOS تونس",
     },
     campaignTag: {
-      fr: "Campagne Nationale · Opération 1 DT",
-      ar: "الحملة الوطنية · عملية 1 دينار",
+      fr: "Prototype Code for a Cause · Opération 1 DT",
+      ar: "نموذج Code for a Cause · عملية 1 دينار",
+    },
+    charterStrip: {
+      fr: "Code for a Cause · Prototype Hackathon SOS SUP'COM · Ce site n'est pas le site officiel de SOS Villages d'Enfants Tunisie (sosve.tn)",
+      ar: "Code for a Cause · نموذج هاكاثون SOS SUP'COM · هذا الموقع غير رسمي لقرى الأطفال SOS تونس (sosve.tn)",
     },
   },
   disclaimer: {
-    fr: "Plateforme de sensibilisation et de remerciement solidaire dédiée à l'opération « Don volontaire SOS » en soutien à SOS Villages d'Enfants Tunisie (sosve.tn). Aucune donnée bancaire ni copie de reçu n'est conservée.",
-    ar: "منصة توعية وشكر تضامنية مخصّصة لمبادرة «التبرع الطوعي SOS» دعمًا لقرى الأطفال SOS تونس (sosve.tn). لا يتم حفظ أي بيانات بنكية أو صور للوصولات.",
+    fr: "Prototype Hackathon « Code for a Cause » (SOS SUP'COM) — Ce site n'est pas le site officiel de SOS Villages d'Enfants Tunisie (sosve.tn). Les chiffres collectifs marqués DEMO sont simulés ; aucune donnée bancaire ni image de reçu n'est conservée.",
+    ar: "نموذج هاكاثون «Code for a Cause» (SOS SUP'COM) — هذا الموقع ليس الموقع الرسمي لقرى الأطفال SOS تونس (sosve.tn). الأرقام الجماعية الموسومة بـ DEMO تجريبية، ولا يتم حفظ أي بيانات بنكية أو صور للوصولات.",
   },
   nav: {
     checkin: { fr: "Accueil & Ticket", ar: "الاستقبال والتذكرة" },
@@ -158,12 +162,20 @@ export const COPY = {
       ar: "مسح وصل الشراء",
     },
     secondaryLink: {
-      fr: "Découvrir la mosaïque collective",
-      ar: "استكشاف الفسيفساء الجماعية",
+      fr: "Découvrir la mosaïque (DEMO)",
+      ar: "استكشاف الفسيفساء (DEMO)",
     },
     noDonationNotice: {
-      fr: "Espace de remerciement et de valorisation — aucune transaction financière ni collecte en ligne.",
-      ar: "فضاء شكر وتثمين للمساهمات — لا توجد أي عمليات دفع أو تبرع عبر الموقع.",
+      fr: "Prototype de remerciement uniquement — aucune collecte ni paiement en ligne (dons officiels sur sosve.tn).",
+      ar: "نموذج شكر وتثمين فقط — لا توجد أي عمليات دفع أو تبرع عبر الموقع (التبرعات الرسمية عبر sosve.tn).",
+    },
+    operationTitle: {
+      fr: "Comment fonctionne l'opération « 1 Dinar » en caisse ?",
+      ar: "كيف تعمل مبادرة «1 دينار» عند صندوق الدفع؟",
+    },
+    operationLead: {
+      fr: "Autorisée dans les enseignes partenaires en Tunisie (MG, Carrefour, Monoprix, Géant), l'opération finance l'éducation et la lutte contre le décrochage scolaire auprès de SOS Villages d'Enfants Tunisie (4 villages : Gammarth, Akouda, Siliana et Mahrès).",
+      ar: "تُنفَّذ المبادرة بالمتاجر الشريكة في تونس (MG، كارفور، مونوبري، جيان) لدعم تمدرس الأطفال ومقاومة الانقطاع المدرسي لدى قرى الأطفال SOS تونس (في قمرت وأكودة وسليانة والمحرس).",
     },
   },
   scanner: {
@@ -421,45 +433,47 @@ export const COPY = {
   },
   mosaic: {
     kicker: {
-      fr: "CAMPAGNE NATIONALE POUR L'ÉDUCATION",
-      ar: "الحملة الوطنية لدعم التعليم",
+      fr: "DONNÉES SIMULÉES (DEMO) · CAMPAGNE ÉDUCATIVE",
+      ar: "بيانات تجريبية (DEMO) · حملة دعم التعليم",
     },
     title: {
       fr: "La Mosaïque Vivante de Zellige",
       ar: "فسيفساء الزليج الحيّة",
     },
     subtitle: {
-      fr: "Inspirée du zellige tunisien, cette œuvre géométrique s'illumine tesselle par tesselle à mesure que la solidarité collective progresse vers l'école.",
-      ar: "مستلهمة من الزليج التونسي الأصيل، تضيء هذه الجدارية الهندسية قطعة بقطعة كلما تقدّم التضامن الجماعي نحو المدرسة.",
+      fr: "Inspirée du zellige tunisien, cette œuvre géométrique s'illumine tesselle par tesselle. Le pourcentage collectif affiché est une simulation DEMO montrant comment les dons débloquent fournitures, livres, transport et soutien scolaire.",
+      ar: "مستلهمة من الزليج التونسي الأصيل، تضيء هذه الجدارية قطعة بقطعة. النسبة الجماعية المعروضة هي محاكاة تجريبية (DEMO) توضّح كيف تفتح المساهمات الأدوات والكتب والنقل والدعم المدرسي.",
     },
     joinedBanner: {
       fr: "Votre contribution prend place dans la mosaïque collective.",
       ar: "مساهمتك تأخذ مكانها الآن داخل الفسيفساء الجماعية.",
     },
     progressLabel: {
-      fr: "Avancement du palier collectif",
-      ar: "تقدّم المرحلة الجماعية",
+      fr: "Progression collective (DEMO)",
+      ar: "التقدّم الجماعي (DEMO)",
     },
     tilesColoredLabel: {
-      fr: "Tesselles de Zellige illuminées",
-      ar: "قطع الزليج المضيئة",
+      fr: "Tesselles illuminées (DEMO)",
+      ar: "قطع الزليج المضيئة (DEMO)",
     },
     tilesRuleNote: {
-      fr: "Chaque 1 DT vérifié illumine 5 tesselles dans la fresque",
-      ar: "كل 1 د.ت مثبّت يضيء 5 قطع زليج في الجدارية",
+      fr: "DEMO · Chaque 1 DT vérifié illumine 5 tesselles dans la fresque",
+      ar: "DEMO · كل 1 د.ت مثبّت يضيء 5 قطع زليج في الجدارية",
     },
     honestyNote: {
-      fr: "Visualisation symbolique de la mobilisation collective autour des quatre piliers éducatifs accompagnés par SOS Villages d'Enfants Tunisie.",
-      ar: "تمثيل رمزي للتعبئة الجماعية حول الركائز التعليمية الأربع التي ترافقها قرى الأطفال SOS تونس.",
+      fr: "Données de démonstration (DEMO) : les compteurs collectifs et seuils de déblocage illustrent les objectifs éducatifs de SOS Villages d'Enfants Tunisie (sosve.tn).",
+      ar: "بيانات تجريبية (DEMO): تُظهر المؤشرات وأعتاب الفتح الأهداف التربوية لقرى الأطفال SOS تونس (sosve.tn).",
     },
     exploreHint: {
-      fr: "Sélectionnez un pilier éducatif ci-dessous pour découvrir son rôle dans le parcours.",
-      ar: "اختر ركيزة تعليمية أدناه لاكتشاف دورها في المسار التربوي.",
+      fr: "Cliquez sur un médaillon Zellige ou un pilier ci-dessous pour voir son statut de déblocage (DEMO).",
+      ar: "انقر على أحد عناصر الزليج أو الركائز أدناه لمعرفة حالة الفتح (DEMO).",
     },
+    unlockedTag: { fr: "Débloqué (DEMO)", ar: "مفتوح (DEMO)" },
+    lockedTag: { fr: "À débloquer", ar: "قيد الفتح" },
     statusTiers: {
-      intended: { fr: "Palier en préparation", ar: "مرحلة قادمة" },
-      pursued: { fr: "Mobilisation en cours", ar: "تعبئة جارية" },
-      verified: { fr: "Palier solidaire franchi", ar: "تم بلوغ هذه المرحلة" },
+      intended: { fr: "À débloquer prochainement", ar: "سيُفتح في المرحلة القادمة" },
+      pursued: { fr: "En cours de déblocage (DEMO)", ar: "قيد الفتح الجماعي (DEMO)" },
+      verified: { fr: "Débloqué collectivement (DEMO)", ar: "تم فتحه جماعيًا (DEMO)" },
     },
     regions: {
       supplies: {
@@ -548,13 +562,61 @@ export const COPY = {
       ar: "حول قرى الأطفال SOS تونس",
     },
     aboutDesc: {
-      fr: "Association tunisienne œuvrant depuis 1981 pour l'accueil, la protection, l'éducation et l'accompagnement des enfants privés de soutien familial ou en situation de vulnérabilité.",
-      ar: "جمعية تونسية تعمل منذ سنة 1981 على احتضان وحماية وتعليم ومرافقة الأطفال فاقدي السند العائلي أو في وضعيات هشة.",
+      fr: "Fondée en 1981 en Tunisie, l'association protège, accueille et accompagne les enfants via quatre villages (Gammarth, Akouda, Siliana et Mahrès) et des programmes de scolarité.",
+      ar: "تأسست الجمعية في تونس سنة 1981 لحماية واحتضان ومرافقة الأطفال عبر أربع قرى (قمرت، أكودة، سليانة والمحرس) وبرامج دعم التمدرس.",
     },
     officialLinkLabel: {
       fr: "Site officiel : sosve.tn",
       ar: "الموقع الرسمي: sosve.tn",
     },
+  },
+  chat: {
+    launcherLabel: {
+      fr: "Parler avec SOS",
+      ar: "تحدّث مع SOS",
+    },
+    title: {
+      fr: "Découvrir SOS Villages d'Enfants Tunisie",
+      ar: "التعرّف على قرى الأطفال SOS تونس",
+    },
+    subtitle: {
+      fr: "Assistant d'information basé sur sosve.tn · Prototype Code for a Cause",
+      ar: "مساعد تعريفي مستند إلى sosve.tn · نموذج Code for a Cause",
+    },
+    welcome: {
+      fr: "Bonjour et merci pour votre attention. Posez-moi vos questions sur SOS Villages d'Enfants Tunisie, ses quatre villages ou l'opération « Don volontaire 1 DT ».",
+      ar: "مرحبًا وشكرًا لاهتمامك. يمكنك سؤالي حول قرى الأطفال SOS تونس، القرى الأربع في تونس، أو كيفية عمل مبادرة «التبرع الطوعي 1 دينار».",
+    },
+    placeholder: {
+      fr: "Posez une question sur SOS ou l'opération 1 DT…",
+      ar: "اطرح سؤالاً حول SOS أو عملية 1 دينار…",
+    },
+    sendBtn: {
+      fr: "Envoyer",
+      ar: "إرسال",
+    },
+    thinking: {
+      fr: "Recherche des informations sosve.tn…",
+      ar: "جارٍ تحضير الإجابة من معطيات sosve.tn…",
+    },
+    errorMsg: {
+      fr: "L'assistant est momentanément indisponible. Vous pouvez consulter directement sosve.tn.",
+      ar: "المساعد غير متاح حاليًا. يمكنك الاطلاع مباشرة على موقع sosve.tn.",
+    },
+    suggestions: [
+      {
+        fr: "Comment fonctionne l'opération « 1 Dinar » en magasin ?",
+        ar: "كيف تعمل عملية «1 دينار» في المتاجر؟",
+      },
+      {
+        fr: "Où se trouvent les villages SOS en Tunisie ?",
+        ar: "أين تقع قرى الأطفال SOS في تونس؟",
+      },
+      {
+        fr: "À quoi servent les dons pour la scolarité des enfants ?",
+        ar: "في ماذا تُستثمر التبرعات لدعم تمدرس الأطفال؟",
+      },
+    ],
   },
 } as const;
 

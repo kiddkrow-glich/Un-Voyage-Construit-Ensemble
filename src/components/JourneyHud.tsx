@@ -167,6 +167,10 @@ export const JourneyHud: React.FC<JourneyHudProps> = ({
               />
             </button>
           </div>
+
+          <p className="text-[11px] text-[#232323]/60 text-center pt-1">
+            {COPY.disclaimer[lang]}
+          </p>
         </div>
       )}
     </div>

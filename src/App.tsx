@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowRight, ExternalLink, Ticket } from "lucide-react";
+import { ArrowRight, ExternalLink, MessageCircleHeart, Ticket } from "lucide-react";
 import { BoardingPassSlash } from "./components/BoardingPassSlash";
 import { FinalDestination } from "./components/FinalDestination";
 import { JourneyHud } from "./components/JourneyHud";
 import { LivingMosaic } from "./components/LivingMosaic";
 import { ReceiptScanner } from "./components/ReceiptScanner";
+import { SosChatDrawer } from "./components/SosChatDrawer";
 import { SosLogo } from "./components/SosLogo";
 import { COPY, OFFICIAL_SOS_URL } from "./i18n/translations";
 import { JourneyWorld3D } from "./three/JourneyWorld3D";
@@ -15,6 +16,7 @@ export function App() {
   const [activeScene, setActiveScene] = useState<JourneySceneId>("checkin");
   const [confirmedAmount, setConfirmedAmount] = useState<number | null>(null);
   const [showScanner, setShowScanner] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const scannerSectionRef = useRef<HTMLDivElement | null>(null);
@@ -87,9 +89,15 @@ export function App() {
         />
       </div>
 
-      {/* Top Navigation Bar (3-zone contract, solid surface for WebGL perf) */}
-      <header className="sticky top-0 z-30 bg-white/95 border-b border-[#0E0868]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+      {/* Top Navigation Bar (SOS Cyan Charter Strip + Clean 3-Zone Header) */}
+      <header className="sticky top-0 z-30 bg-white/97 border-b border-[#0E0868]/10">
+        <div className="bg-[#00AEEF] text-[#0E0868] px-4 py-1 text-center text-[11px] sm:text-xs font-bold leading-snug">
+          <span className="inline-block max-w-6xl truncate align-bottom">
+            {COPY.brand.charterStrip[lang]}
+          </span>
+        </div>
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Official SOS Brand Wordmark */}
           <button
             type="button"
@@ -272,6 +280,51 @@ export function App() {
                 />
               </div>
             )}
+
+            {/* F5 — Concise 3-Step Opération 1 Dinar Summary on Check-In */}
+            <section
+              aria-label={COPY.hero.operationTitle[lang]}
+              className="max-w-5xl bg-white/94 border border-[#0E0868]/10 rounded-3xl shadow-lg p-6 sm:p-7 space-y-4"
+            >
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-[#0077CC] tracking-wide">
+                    {COPY.journey.scenes.departure.stepsTitle[lang]}
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-[#0E0868]">
+                    {COPY.hero.operationTitle[lang]}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#232323]/80 max-w-3xl leading-relaxed">
+                    {COPY.hero.operationLead[lang]}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#0077CC]/30 bg-[#F8FAFC] hover:bg-[#F0F9FF] text-[#0077CC] text-xs font-bold px-4 py-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto"
+                >
+                  <MessageCircleHeart className="w-3.5 h-3.5" />
+                  <span>{COPY.chat.launcherLabel[lang]}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                {COPY.journey.scenes.departure.steps.map((step) => (
+                  <div
+                    key={step.num}
+                    className="rounded-2xl bg-[#F8FAFC] border border-[#0E0868]/10 p-4 space-y-1"
+                  >
+                    <div className="text-xs font-extrabold text-[#0077CC] tabular-nums">
+                      {step.num} · {step.title[lang]}
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#232323]/80 leading-relaxed">
+                      {step.desc[lang]}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
         )}
 
@@ -357,6 +410,14 @@ export function App() {
           </div>
         </footer>
       </main>
+
+      {/* F6 — Grounded French & Arabic SOS Assistant Drawer */}
+      <SosChatDrawer
+        lang={lang}
+        isOpen={chatOpen}
+        onToggle={setChatOpen}
+        compactTopOnMobile={isJourneyStopScene}
+      />
     </div>
   );
 }

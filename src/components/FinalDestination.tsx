@@ -397,10 +397,14 @@ export const FinalDestination: React.FC<FinalDestinationProps> = ({
       ctx.direction = "ltr";
       ctx.fillStyle = "#0E0868";
       ctx.font = "bold 18px Cairo, sans-serif";
-      ctx.fillText("SOS Villages d'Enfants Tunisie · sosve.tn", 140, 775);
+      ctx.fillText("SOS Villages d'Enfants Tunisie · sosve.tn", 140, 772);
       ctx.fillStyle = "#475569";
-      ctx.font = "16px monospace";
-      ctx.fillText(`REF: ${serialCode}`, 140, 804);
+      ctx.font = "15px monospace";
+      ctx.fillText(
+        `REF: ${serialCode} · Prototype Code for a Cause (non officiel)`,
+        140,
+        802
+      );
 
       // Circular Heart Rose Stamp on Right
       ctx.save();

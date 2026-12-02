@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bus,
   CheckCircle2,
+  Lock,
   PencilRuler,
   RotateCw,
   School,
@@ -284,11 +285,11 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
   const activeRegionMeta = COPY.mosaic.regions[selectedRegion];
   const isRegionReached = effectivePercent >= activeRegionMeta.threshold;
 
-  // Threshold checks for illuminating each embedded Zellige medallion motif
-  const litSupplies = effectivePercent >= 20;
-  const litBooks = effectivePercent >= 45;
-  const litBus = effectivePercent >= 66;
-  const litSchool = effectivePercent >= 92;
+  // Threshold checks aligned directly with the four collective unlock goals (F4)
+  const litSupplies = effectivePercent >= COPY.mosaic.regions.supplies.threshold;
+  const litBooks = effectivePercent >= COPY.mosaic.regions.books.threshold;
+  const litBus = effectivePercent >= COPY.mosaic.regions.bus.threshold;
+  const litSchool = effectivePercent >= COPY.mosaic.regions.school.threshold;
 
   const octOuter = useMemo(() => buildOctagonPoints(84), []);
   const octInner = useMemo(() => buildOctagonPoints(74), []);
@@ -1024,24 +1025,37 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
                     {regionIcons[rId]}
                     <span>{meta.title[lang]}</span>
                     <span className="tabular-nums opacity-75">
-                      ({meta.threshold}%)
+                      · {meta.threshold}%
                     </span>
+                    {reached ? (
+                      <CheckCircle2
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? "text-[#00AEEF]" : "text-[#0077CC]"
+                        }`}
+                        aria-label={COPY.mosaic.unlockedTag[lang]}
+                      />
+                    ) : (
+                      <Lock
+                        className="w-3.5 h-3.5 shrink-0 opacity-60"
+                        aria-label={COPY.mosaic.lockedTag[lang]}
+                      />
+                    )}
                   </button>
                 );
               })}
             </div>
 
             <div key={selectedRegion} className="pt-1 space-y-1.5 animate-stage-enter">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="text-base sm:text-lg font-extrabold text-[#0E0868]">
                   {activeRegionMeta.title[lang]}
                 </h3>
                 <span
-                  className={`text-xs font-bold ${
-                    isRegionReached ? "text-[#0077CC]" : "text-[#232323]/60"
+                  className={`inline-flex items-center gap-1 text-xs font-bold ${
+                    isRegionReached ? "text-[#0077CC]" : "text-[#232323]/65"
                   }`}
                 >
-                  ·{" "}
+                  <span>·</span>
                   {isRegionReached
                     ? COPY.mosaic.statusTiers.verified[lang]
                     : effectivePercent >= activeRegionMeta.threshold - 20
