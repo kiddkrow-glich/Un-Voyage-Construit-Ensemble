@@ -1,0 +1,6 @@
+{
+  "name": "Un Voyage Construit Ensemble — SOS SUP'COM",
+  "description": "Expérience interactive bilingue (FR/AR) transformant votre reçu Don volontaire SOS en billet de voyage 3D vers l'éducation — Prototype Code for a Cause.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

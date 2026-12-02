@@ -1,0 +1,197 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --sos-cyan: #00AEEF;
+    --sos-blue: #0077CC;
+    --sos-navy: #0E0868;
+    --sos-rose: #C82A45;
+    --sos-ink: #232323;
+    --sos-cloud: #F8FAFC;
+    --paper-warm: #FAF7F0;
+    --paper-edge: #E6DFD1;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    color: var(--sos-ink);
+    background-color: var(--sos-cloud);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Cairo', system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  button, .font-button {
+    font-family: 'Quicksand', 'Cairo', system-ui, sans-serif;
+  }
+
+  [dir="rtl"] button,
+  [dir="rtl"] .font-button {
+    font-family: 'Cairo', 'Quicksand', system-ui, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm archival paper texture */
+.paper-ticket-surface {
+  background-color: #FAF7F0;
+  background-image:
+    radial-gradient(rgba(14, 8, 104, 0.025) 1px, transparent 0),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(243, 237, 224, 0.5) 100%);
+  background-size: 14px 14px, 100% 100%;
+}
+
+/* Full-height optical scan sweep across the entire receipt image */
+@keyframes sosOpticalSweep {
+  0% {
+    transform: translateY(-94%);
+  }
+  50% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-94%);
+  }
+}
+
+.animate-optical-sweep {
+  animation: sosOpticalSweep 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+/* Crisp serrated perforation seam on transit pass */
+.ticket-serration-top {
+  background-image: radial-gradient(circle at 8px 0, transparent 4px, #FAF7F0 4.5px);
+  background-size: 16px 8px;
+  background-repeat: repeat-x;
+}
+
+/* Smooth stage & card entrance */
+@keyframes sosStageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-stage-enter {
+  animation: sosStageEnter 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Zellige ceramic tile bloom as donor tiles lock in */
+@keyframes sosTileBloom {
+  0% {
+    transform: scale(0.84);
+    filter: brightness(1.35);
+  }
+  65% {
+    transform: scale(1.06);
+    filter: brightness(1.12);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-tile-bloom {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sosTileBloom 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Subtle marching journey line across Zellige medallions */
+@keyframes sosRibbonFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -44;
+  }
+}
+
+.animate-ribbon-flow {
+  animation: sosRibbonFlow 2.6s linear infinite;
+}
+
+/* Gentle breathing cue on boarding pass scissors before drag */
+@keyframes sosScissorsNudge {
+  0%, 100% {
+    transform: translateY(-50%) translateX(0);
+  }
+  50% {
+    transform: translateY(-50%) translateX(5px);
+  }
+}
+
+.animate-scissors-nudge {
+  animation: sosScissorsNudge 1.9s ease-in-out infinite;
+}
+
+/* Delicate foil light sheen across the institutional certificate crown */
+@keyframes sosFoilSheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  40%, 100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.animate-foil-sheen {
+  animation: sosFoilSheen 6.5s ease-in-out infinite;
+}
+
+/* Wax / ink seal press entrance */
+@keyframes sosStampPress {
+  0% {
+    opacity: 0;
+    transform: scale(1.25) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+.animate-stamp-press {
+  animation: sosStampPress 560ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-optical-sweep {
+    animation: none;
+    transform: translateY(-45%);
+  }
+  .animate-stage-enter,
+  .animate-tile-bloom,
+  .animate-ribbon-flow,
+  .animate-scissors-nudge,
+  .animate-foil-sheen,
+  .animate-stamp-press {
+    animation: none !important;
+    transform: none !important;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
