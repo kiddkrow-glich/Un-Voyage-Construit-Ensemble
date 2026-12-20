@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -9,16 +9,18 @@ import {
   RotateCw,
   School,
 } from "lucide-react";
-import {
-  CAMPAIGN_PROGRESS,
-  COPY,
-  formatCurrencyDT,
-} from "../i18n/translations";
-import type { Language, MosaicRegionId } from "../types/journey";
+import { COPY, formatCurrencyDT } from "../i18n/translations";
+import type {
+  CampaignSnapshot,
+  ContributionResult,
+  Language,
+  MosaicRegionId,
+} from "../types/journey";
 
 interface LivingMosaicProps {
   lang: Language;
   confirmedAmount: number | null;
+  contribution: ContributionResult | null;
   onContinueToDestination: () => void;
 }
 
@@ -31,8 +33,6 @@ interface ZelligeTile {
   orderScore: number;
   kind: "star" | "petal" | "diamond";
 }
-
-const TILES_PER_DT = 5;
 
 function zoneForColumn(col: number): MosaicRegionId {
   if (col <= 2) return "supplies";
@@ -193,8 +193,27 @@ function buildZelligeMural(): ZelligeTile[] {
     }
   }
 
-  tiles.sort((a, b) => a.orderScore - b.orderScore);
-  return tiles;
+  // Tiles sitting under a medallion are never seen, so they never take a share of the total.
+  const medallions: Array<[number, number, number]> = [
+    [180, 225, 84],
+    [470, 205, 84],
+    [755, 225, 84],
+    [1035, 195, 92],
+  ];
+  const centroid = (pts: string) => {
+    const xy = pts.split(" ").map((p) => p.split(",").map(Number));
+    return [
+      xy.reduce((a, [x]) => a + x, 0) / xy.length,
+      xy.reduce((a, [, y]) => a + y, 0) / xy.length,
+    ];
+  };
+  const visible = tiles.filter((t) => {
+    const [x, y] = centroid(t.points);
+    return medallions.every(([mx, my, r]) => Math.hypot(x - mx, y - my) > r - 4);
+  });
+
+  visible.sort((a, b) => a.orderScore - b.orderScore);
+  return visible;
 }
 
 /**
@@ -218,6 +237,7 @@ function buildOctagonPoints(radius: number): string {
 export const LivingMosaic: React.FC<LivingMosaicProps> = ({
   lang,
   confirmedAmount,
+  contribution,
   onContinueToDestination,
 }) => {
   const allTiles = useMemo(() => buildZelligeMural(), []);
@@ -225,52 +245,99 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
 
   const [selectedRegion, setSelectedRegion] = useState<MosaicRegionId>("books");
   const [replayNonce, setReplayNonce] = useState(0);
-
-  const baselineCount = Math.round(
-    (CAMPAIGN_PROGRESS.baselinePercent / 100) * totalTiles
-  );
-  const donorTileContribution = confirmedAmount
-    ? Math.min(
-        totalTiles - baselineCount,
-        Math.max(1, Math.round(confirmedAmount * TILES_PER_DT))
-      )
-    : 0;
-  const targetTotalCount = Math.min(
-    totalTiles,
-    baselineCount + donorTileContribution
-  );
-
-  const [visibleColoredCount, setVisibleColoredCount] = useState<number>(
-    baselineCount
-  );
+  const [campaign, setCampaign] = useState<CampaignSnapshot | null>(null);
+  const [campaignError, setCampaignError] = useState(false);
 
   useEffect(() => {
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const ctrl = new AbortController();
+    fetch("/api/campaign", { signal: ctrl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<CampaignSnapshot>) : Promise.reject(r.status)))
+      .then(setCampaign)
+      .catch(() => {
+        if (!ctrl.signal.aborted) setCampaignError(true);
+      });
+    return () => ctrl.abort();
+  }, []);
 
-    if (prefersReduced || donorTileContribution === 0) {
+  // Tiles track the real collective total; this visitor's own tiles are the last ones to light.
+  const counted = Boolean(contribution?.counted && confirmedAmount);
+  const targetTotalCount = campaign
+    ? Math.min(
+        totalTiles,
+        // A counted receipt always shows, even while the total is still under one tile.
+        Math.max(Math.round((campaign.percent / 100) * totalTiles), counted ? 1 : 0)
+      )
+    : 0;
+  const donorTileContribution =
+    campaign && counted && confirmedAmount
+      ? Math.min(
+          targetTotalCount,
+          Math.max(1, Math.round((confirmedAmount / campaign.goalDt) * totalTiles))
+        )
+      : 0;
+  const baselineCount = targetTotalCount - donorTileContribution;
+
+  const [visibleColoredCount, setVisibleColoredCount] = useState(0);
+  const [reducedMotion] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  const BASE_GLAZE_MS = 1400;
+  const donorGlazeMs = donorTileContribution
+    ? Math.min(1800, 500 + donorTileContribution * 220)
+    : 0;
+
+  // The authored moment: the collective field glazes in left to right, then this visitor's tiles.
+  useEffect(() => {
+    if (!campaign) return;
+    if (reducedMotion) {
       setVisibleColoredCount(targetTotalCount);
       return;
     }
-
-    setVisibleColoredCount(baselineCount);
-    let current = baselineCount;
-    const stepMs = Math.max(
-      26,
-      Math.min(85, Math.round(1250 / donorTileContribution))
-    );
-
-    const timer = window.setInterval(() => {
-      current += 1;
-      setVisibleColoredCount(current);
-      if (current >= targetTotalCount) {
-        window.clearInterval(timer);
+    let raf = 0;
+    const start = performance.now();
+    const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+    const tick = (now: number) => {
+      const t = now - start;
+      if (t < BASE_GLAZE_MS) {
+        setVisibleColoredCount(Math.round(easeOut(t / BASE_GLAZE_MS) * baselineCount));
+      } else if (t < BASE_GLAZE_MS + donorGlazeMs) {
+        const p = (t - BASE_GLAZE_MS) / donorGlazeMs;
+        setVisibleColoredCount(baselineCount + Math.ceil(p * donorTileContribution));
+      } else {
+        setVisibleColoredCount(targetTotalCount);
+        return;
       }
-    }, stepMs);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [campaign, reducedMotion, baselineCount, targetTotalCount, donorTileContribution, donorGlazeMs, replayNonce]);
 
-    return () => window.clearInterval(timer);
-  }, [baselineCount, targetTotalCount, donorTileContribution, replayNonce]);
+  // 3D plate: tilts toward the pointer and moves a specular highlight across the glaze.
+  const plateRef = useRef<HTMLDivElement>(null);
+  const setPlate = (rx: number, ry: number, mx: number, my: number) => {
+    const el = plateRef.current;
+    if (!el) return;
+    el.style.setProperty("--rx", `${rx}deg`);
+    el.style.setProperty("--ry", `${ry}deg`);
+    el.style.setProperty("--mx", `${mx}%`);
+    el.style.setProperty("--my", `${my}%`);
+  };
+  const handlePlateMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    setPlate((0.5 - y) * 5, (x - 0.5) * 7, x * 100, y * 100);
+  };
+
+  // Donor tiles paint last so their glow is not covered by neighbouring tiles.
+  const paintOrder = useMemo(() => {
+    const order = allTiles.map((_, i) => i);
+    return order
+      .filter((i) => i < baselineCount || i >= targetTotalCount)
+      .concat(order.slice(baselineCount, targetTotalCount));
+  }, [allTiles, baselineCount, targetTotalCount]);
 
   const effectivePercent = Math.round((visibleColoredCount / totalTiles) * 100);
 
@@ -306,93 +373,128 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
   return (
     <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
       <div className="bg-white/97 border border-[#0E0868]/12 rounded-3xl shadow-2xl overflow-hidden">
-        {/* Header Bar */}
-        <div className="p-6 sm:p-8 border-b border-[#0E0868]/10 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-          <div>
-            <div className="text-[11px] font-bold tracking-[0.14em] text-[#0077CC] uppercase mb-1.5">
-              {COPY.mosaic.kicker[lang]}
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0E0868]">
+        {/* Header: title, then the live collective total in one readable line */}
+        <div className="p-6 sm:p-8 border-b border-[#0E0868]/10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0E0868] text-balance leading-[1.1]">
               {COPY.mosaic.title[lang]}
             </h2>
-            <p className="text-sm text-[#232323]/75 mt-1.5 max-w-2xl leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-[#232323]/75 mt-3 leading-relaxed text-pretty">
               {COPY.mosaic.subtitle[lang]}
             </p>
           </div>
 
-          <div className="flex items-center gap-6 shrink-0">
-            <div className="text-start sm:text-end">
-              <div className="text-xs font-semibold text-[#232323]/65">
-                {COPY.mosaic.tilesColoredLabel[lang]}
-              </div>
-              <div className="text-xl sm:text-2xl font-extrabold text-[#0077CC] tabular-nums">
-                {visibleColoredCount} / {totalTiles}
-              </div>
-            </div>
-
-            <div className="h-10 w-px bg-[#0E0868]/12" aria-hidden="true" />
-
-            <div className="text-start sm:text-end">
-              <div className="text-xs font-semibold text-[#0077CC]">
-                {COPY.mosaic.progressLabel[lang]}
-              </div>
-              <div className="text-3xl sm:text-4xl font-extrabold text-[#0E0868] tabular-nums">
-                {effectivePercent}%
-              </div>
-            </div>
+          <div className="shrink-0 lg:text-end" aria-live="polite">
+            {campaign ? (
+              <>
+                <div className="flex items-baseline gap-2 lg:justify-end">
+                  <span className="text-5xl sm:text-6xl font-extrabold text-[#0E0868] tabular-nums tracking-tight">
+                    {effectivePercent}%
+                  </span>
+                  <span className="text-sm font-semibold text-[#0077CC]">
+                    {COPY.mosaic.progressLabel[lang]}
+                  </span>
+                </div>
+                <div className="mt-1.5 text-sm text-[#232323]/75 tabular-nums">
+                  <strong className="font-extrabold text-[#0E0868]">
+                    {formatCurrencyDT(campaign.totalDt, lang)}
+                  </strong>{" "}
+                  {COPY.mosaic.raisedOf[lang]}{" "}
+                  {campaign.goalDt.toLocaleString(lang === "ar" ? "ar-TN" : "fr-TN")}{" "}
+                  {lang === "ar" ? "د.ت" : "DT"}
+                  <span className="mx-2 text-[#0E0868]/25" aria-hidden="true">|</span>
+                  {campaign.receipts} {COPY.mosaic.receiptsLabel[lang]}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm font-semibold text-[#232323]/65">
+                {campaignError
+                  ? COPY.mosaic.totalUnavailable[lang]
+                  : COPY.mosaic.loadingTotal[lang]}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Donor Tile-by-Tile Illumination Banner */}
-        {confirmedAmount !== null && (
-          <div className="bg-[#00AEEF]/10 border-b border-[#00AEEF]/25 px-6 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-bold text-[#0E0868]">
+        {/* This visitor's receipt: counted, already counted, or unreadable identity */}
+        {confirmedAmount !== null && contribution && (
+          <div
+            className={`px-6 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-bold text-[#0E0868] border-b ${
+              contribution.counted
+                ? "bg-[#FBF3DF] border-[#D4A03E]/35"
+                : "bg-[#F0F9FF] border-[#00AEEF]/25"
+            }`}
+          >
             <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#00AEEF] shrink-0" />
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 ${contribution.counted ? "text-[#B7862A]" : "text-[#0077CC]"}`}
+              />
               <span>
-                {lang === "ar"
-                  ? `${COPY.mosaic.joinedBanner[lang]} (+${donorTileContribution} قطعة زليج ملوّنة لمساهمتك البالغة ${formatCurrencyDT(
-                      confirmedAmount,
-                      lang
-                    )})`
-                  : `${COPY.mosaic.joinedBanner[lang]} (+${donorTileContribution} tesselles illuminées pour votre contribution de ${formatCurrencyDT(
-                      confirmedAmount,
-                      lang
-                    )})`}
+                {contribution.counted
+                  ? lang === "ar"
+                    ? `${COPY.mosaic.joinedBanner[lang]} (+${donorTileContribution} قطعة زليج ذهبية لمساهمتك البالغة ${formatCurrencyDT(confirmedAmount, lang)})`
+                    : `${COPY.mosaic.joinedBanner[lang]} (+${donorTileContribution} tesselle${donorTileContribution > 1 ? "s" : ""} dorée${donorTileContribution > 1 ? "s" : ""} pour votre don de ${formatCurrencyDT(confirmedAmount, lang)})`
+                  : contribution.reason === "duplicate"
+                    ? COPY.mosaic.duplicateBanner[lang]
+                    : COPY.mosaic.notCountedBanner[lang]}
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setReplayNonce((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0077CC]/30 px-3.5 py-1.5 text-xs font-bold text-[#0077CC] hover:bg-[#F0F9FF] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>
-                {lang === "ar" ? "إعادة عرض التلوين" : "Rejouer l'illumination"}
-              </span>
-            </button>
+            {contribution.counted && !reducedMotion && (
+              <button
+                type="button"
+                onClick={() => setReplayNonce((n) => n + 1)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#B7862A]/40 px-3.5 py-1.5 text-xs font-bold text-[#7A5A14] hover:bg-[#FFFBEB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0077CC] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>
+                  {lang === "ar" ? "إعادة عرض التلوين" : "Rejouer le vernissage"}
+                </span>
+              </button>
+            )}
           </div>
         )}
 
         {/* Seamless Tunisian Zellige Mural + Framed Medallion Journey Elements */}
-        <div className="bg-[#F6F2E9] p-4 sm:p-6">
-          <div className="rounded-2xl overflow-hidden border-2 border-[#D8CEBA] shadow-inner bg-[#EFE9DC]">
+        <div className="bg-[#F6F2E9] p-4 sm:p-8 [perspective:1600px]">
+          <div
+            ref={plateRef}
+            onPointerMove={handlePlateMove}
+            onPointerLeave={() => setPlate(0, 0, 50, 30)}
+            className="zellige-plate relative rounded-2xl overflow-x-auto sm:overflow-hidden border-[6px] border-[#F4EEE2] bg-[#EFE9DC]"
+          >
             <svg
               viewBox="0 0 1200 480"
-              className="w-full h-auto block select-none"
+              className="w-full min-w-[760px] sm:min-w-0 h-auto block select-none"
               role="img"
               aria-label={COPY.mosaic.title[lang]}
             >
               <defs>
+                {/* Enamel glaze: a highlight in each tile's own upper-left, darkening toward its far edge */}
+                <radialGradient id="zelligeGlaze" cx="32%" cy="26%" r="85%">
+                  <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.55" />
+                  <stop offset="0.28" stopColor="#FFFFFF" stopOpacity="0.14" />
+                  <stop offset="0.6" stopColor="#FFFFFF" stopOpacity="0" />
+                  <stop offset="1" stopColor="#0E0868" stopOpacity="0.16" />
+                </radialGradient>
+                {/* Raw clay grain over the whole plate; reads as texture on unglazed tiles */}
+                <filter id="clayGrain" x="0" y="0" width="100%" height="100%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" />
+                  <feColorMatrix type="saturate" values="0" />
+                  <feComponentTransfer>
+                    <feFuncA type="table" tableValues="0 0.22" />
+                  </feComponentTransfer>
+                </filter>
                 <filter id="medallionShadow" x="-15%" y="-15%" width="130%" height="130%">
                   <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#0E0868" floodOpacity="0.16" />
                 </filter>
               </defs>
 
-              <rect width="1200" height="480" fill="#EFE9DC" />
+              <rect width="1200" height="480" fill="#F4EEE2" />
 
               {/* 1. Seamless Interlocking Zellige Tesserae Field */}
-              {allTiles.map((tile, idx) => {
+              {paintOrder.map((idx) => {
+                const tile = allTiles[idx];
                 const isColored = idx < visibleColoredCount;
                 const isDonorTile =
                   donorTileContribution > 0 &&
@@ -402,23 +504,34 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
                 const isSelectedZone = tile.region === selectedRegion;
 
                 return (
-                  <polygon
+                  <g
                     key={tile.id}
-                    points={tile.points}
-                    fill={isColored ? tile.vividFill : tile.mutedFill}
-                    stroke={isDonorTile ? "#D4A03E" : "#EFE9DC"}
-                    strokeWidth={isDonorTile ? 2.6 : 2.2}
-                    strokeLinejoin="round"
                     onClick={() => setSelectedRegion(tile.region)}
-                    className={`cursor-pointer ${isDonorTile ? "animate-tile-bloom" : ""}`}
-                    style={{
-                      transition:
-                        "fill 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 250ms ease",
-                      opacity: isSelectedZone || !isColored ? 1 : 0.86,
-                    }}
-                  />
+                    className={`zellige-tile cursor-pointer ${isDonorTile ? "zellige-donor" : isColored ? "animate-tile-bloom" : ""}`}
+                    style={{ opacity: isSelectedZone || !isColored ? 1 : 0.88 }}
+                  >
+                    <polygon
+                      points={tile.points}
+                      fill={isColored ? tile.vividFill : tile.mutedFill}
+                      stroke={isDonorTile ? "#E9B949" : "#F4EEE2"}
+                      strokeWidth={isDonorTile ? 3.2 : 2.4}
+                      strokeLinejoin="round"
+                      style={{ transition: "fill 420ms cubic-bezier(0.16, 1, 0.3, 1)" }}
+                    />
+                    {isColored && (
+                      <polygon points={tile.points} fill="url(#zelligeGlaze)" pointerEvents="none" />
+                    )}
+                  </g>
                 );
               })}
+
+              <rect
+                width="1200"
+                height="480"
+                filter="url(#clayGrain)"
+                pointerEvents="none"
+                style={{ mixBlendMode: "multiply" }}
+              />
 
               {/* 2. Connecting Winding Journey Ribbon Between the 4 Medallions */}
               <g pointerEvents="none">
@@ -991,6 +1104,17 @@ export const LivingMosaic: React.FC<LivingMosaicProps> = ({
                 </g>
               </g>
             </svg>
+
+            {/* Specular light that follows the pointer, plus one kiln sweep after the glaze-in */}
+            <div className="zellige-specular" aria-hidden="true" />
+            {campaign && !reducedMotion && (
+              <div
+                key={replayNonce}
+                className="zellige-sweep"
+                style={{ animationDelay: `${BASE_GLAZE_MS + donorGlazeMs - 200}ms` }}
+                aria-hidden="true"
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-[#232323]/75">

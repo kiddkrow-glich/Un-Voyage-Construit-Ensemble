@@ -7,16 +7,6 @@ export interface BilingualText {
 
 export const OFFICIAL_SOS_URL = "https://www.sosve.tn";
 
-export const CAMPAIGN_PROGRESS = {
-  baselinePercent: 64,
-  milestoneThresholds: {
-    supplies: 25,
-    books: 55,
-    bus: 80,
-    school: 100,
-  },
-} as const;
-
 export function formatCurrencyDT(amount: number, lang: Language): string {
   const formatted = amount.toFixed(3).replace(".", ",");
   return lang === "ar" ? `${formatted} د.ت` : `${formatted} DT`;
@@ -162,8 +152,8 @@ export const COPY = {
       ar: "مسح وصل الشراء",
     },
     secondaryLink: {
-      fr: "Découvrir la mosaïque (DEMO)",
-      ar: "استكشاف الفسيفساء (DEMO)",
+      fr: "Voir la mosaïque collective",
+      ar: "اكتشف الفسيفساء الجماعية",
     },
     noDonationNotice: {
       fr: "Prototype de remerciement uniquement — aucune collecte ni paiement en ligne (dons officiels sur sosve.tn).",
@@ -432,48 +422,59 @@ export const COPY = {
     },
   },
   mosaic: {
-    kicker: {
-      fr: "DONNÉES SIMULÉES (DEMO) · CAMPAGNE ÉDUCATIVE",
-      ar: "بيانات تجريبية (DEMO) · حملة دعم التعليم",
-    },
     title: {
       fr: "La Mosaïque Vivante de Zellige",
       ar: "فسيفساء الزليج الحيّة",
     },
     subtitle: {
-      fr: "Inspirée du zellige tunisien, cette œuvre géométrique s'illumine tesselle par tesselle. Le pourcentage collectif affiché est une simulation DEMO montrant comment les dons débloquent fournitures, livres, transport et soutien scolaire.",
-      ar: "مستلهمة من الزليج التونسي الأصيل، تضيء هذه الجدارية قطعة بقطعة. النسبة الجماعية المعروضة هي محاكاة تجريبية (DEMO) توضّح كيف تفتح المساهمات الأدوات والكتب والنقل والدعم المدرسي.",
+      fr: "Inspirée du zellige tunisien, cette fresque se vernit tesselle par tesselle à chaque reçu « Don volontaire SOS » vérifié ici. Ensemble, les dons débloquent fournitures, livres, transport et réussite scolaire.",
+      ar: "مستلهمة من الزليج التونسي، تتلوّن هذه الجدارية قطعة بقطعة مع كل وصل «تبرع طوعي SOS» يتم التحقق منه هنا. معًا، تفتح التبرعات الأدوات والكتب والنقل والنجاح المدرسي.",
+    },
+    raisedOf: { fr: "réunis sur", ar: "تم جمعها من أصل" },
+    receiptsLabel: { fr: "reçus vérifiés", ar: "وصلًا مثبّتًا" },
+    loadingTotal: { fr: "Chargement du total collectif…", ar: "جارٍ تحميل المجموع الجماعي…" },
+    totalUnavailable: {
+      fr: "Le total collectif est indisponible pour le moment.",
+      ar: "المجموع الجماعي غير متاح حاليًا.",
+    },
+    duplicateBanner: {
+      fr: "Ce reçu est déjà compté dans la mosaïque. Merci encore pour votre geste !",
+      ar: "هذا الوصل محتسب مسبقًا في الفسيفساء. شكرًا مجددًا على مبادرتك!",
+    },
+    notCountedBanner: {
+      fr: "Merci ! La date et l'heure du reçu étaient illisibles, il n'a donc pas été ajouté au total collectif.",
+      ar: "شكرًا! تعذّرت قراءة تاريخ الوصل ووقته، لذلك لم يُضف إلى المجموع الجماعي.",
     },
     joinedBanner: {
       fr: "Votre contribution prend place dans la mosaïque collective.",
       ar: "مساهمتك تأخذ مكانها الآن داخل الفسيفساء الجماعية.",
     },
     progressLabel: {
-      fr: "Progression collective (DEMO)",
-      ar: "التقدّم الجماعي (DEMO)",
+      fr: "de l'objectif collectif",
+      ar: "من الهدف الجماعي",
     },
     tilesColoredLabel: {
-      fr: "Tesselles illuminées (DEMO)",
-      ar: "قطع الزليج المضيئة (DEMO)",
+      fr: "Tesselles vernies",
+      ar: "قطع الزليج الملوّنة",
     },
     tilesRuleNote: {
-      fr: "DEMO · Chaque 1 DT vérifié illumine 5 tesselles dans la fresque",
-      ar: "DEMO · كل 1 د.ت مثبّت يضيء 5 قطع زليج في الجدارية",
+      fr: "Chaque reçu vérifié vernit au moins une tesselle · un reçu ne compte qu'une fois",
+      ar: "كل وصل مثبّت يلوّن قطعة زليج واحدة على الأقل · يُحتسب الوصل مرة واحدة فقط",
     },
     honestyNote: {
-      fr: "Données de démonstration (DEMO) : les compteurs collectifs et seuils de déblocage illustrent les objectifs éducatifs de SOS Villages d'Enfants Tunisie (sosve.tn).",
-      ar: "بيانات تجريبية (DEMO): تُظهر المؤشرات وأعتاب الفتح الأهداف التربوية لقرى الأطفال SOS تونس (sosve.tn).",
+      fr: "Total des reçus vérifiés sur ce site, chaque reçu compté une seule fois. Les dons eux-mêmes sont reçus par SOS Villages d'Enfants Tunisie en caisse (sosve.tn).",
+      ar: "مجموع الوصولات المثبّتة على هذا الموقع، ويُحتسب كل وصل مرة واحدة فقط. أما التبرعات نفسها فتتسلّمها قرى الأطفال SOS تونس عند الصندوق (sosve.tn).",
     },
     exploreHint: {
-      fr: "Cliquez sur un médaillon Zellige ou un pilier ci-dessous pour voir son statut de déblocage (DEMO).",
-      ar: "انقر على أحد عناصر الزليج أو الركائز أدناه لمعرفة حالة الفتح (DEMO).",
+      fr: "Cliquez sur un médaillon ou un pilier ci-dessous pour voir ce qu'il débloque.",
+      ar: "انقر على أحد الميداليات أو الركائز أدناه لمعرفة ما تفتحه.",
     },
-    unlockedTag: { fr: "Débloqué (DEMO)", ar: "مفتوح (DEMO)" },
+    unlockedTag: { fr: "Débloqué", ar: "مفتوح" },
     lockedTag: { fr: "À débloquer", ar: "قيد الفتح" },
     statusTiers: {
       intended: { fr: "À débloquer prochainement", ar: "سيُفتح في المرحلة القادمة" },
-      pursued: { fr: "En cours de déblocage (DEMO)", ar: "قيد الفتح الجماعي (DEMO)" },
-      verified: { fr: "Débloqué collectivement (DEMO)", ar: "تم فتحه جماعيًا (DEMO)" },
+      pursued: { fr: "En cours de déblocage", ar: "قيد الفتح الجماعي" },
+      verified: { fr: "Débloqué collectivement", ar: "تم فتحه جماعيًا" },
     },
     regions: {
       supplies: {

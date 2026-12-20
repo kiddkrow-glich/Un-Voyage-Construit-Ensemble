@@ -9,12 +9,13 @@ import { SosChatDrawer } from "./components/SosChatDrawer";
 import { SosLogo } from "./components/SosLogo";
 import { COPY, OFFICIAL_SOS_URL } from "./i18n/translations";
 import { JourneyWorld3D } from "./three/JourneyWorld3D";
-import type { JourneySceneId, Language } from "./types/journey";
+import type { ContributionResult, JourneySceneId, Language } from "./types/journey";
 
 export function App() {
   const [lang, setLang] = useState<Language>("fr");
   const [activeScene, setActiveScene] = useState<JourneySceneId>("checkin");
   const [confirmedAmount, setConfirmedAmount] = useState<number | null>(null);
+  const [contribution, setContribution] = useState<ContributionResult | null>(null);
   const [showScanner, setShowScanner] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -45,8 +46,9 @@ export function App() {
     }, 60);
   };
 
-  const handleAmountConfirmed = (amount: number) => {
+  const handleAmountConfirmed = (amount: number, result: ContributionResult | null) => {
     setConfirmedAmount(amount);
+    setContribution(result);
     setShowScanner(false);
     setActiveScene("boarding");
     window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
@@ -58,6 +60,7 @@ export function App() {
 
   const handleRestart = () => {
     setConfirmedAmount(null);
+    setContribution(null);
     setShowScanner(true);
     setActiveScene("checkin");
     window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
@@ -362,6 +365,7 @@ export function App() {
             <LivingMosaic
               lang={lang}
               confirmedAmount={confirmedAmount}
+              contribution={contribution}
               onContinueToDestination={() => setActiveScene("destination")}
             />
           </div>

@@ -5,6 +5,11 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { createWorker } from "tesseract.js";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
+import { createHash } from "crypto";
+import { mkdirSync } from "fs";
+import { DatabaseSync } from "node:sqlite";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +22,56 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
 ]);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
+// Dev server only when asked for: `npm start` must never serve source files.
+const IS_DEV = process.argv.includes("--dev");
+const CAMPAIGN_GOAL_DT = Number(process.env.CAMPAIGN_GOAL_DT) || 1000;
+// Real "1 DT" checkout donations are small; anything above this is a misread or a forgery.
+const MAX_COUNTED_DT = 50;
+
+// shortcut: one SQLite file on local disk; on Cloud Run mount a volume at DATA_DIR or move to a hosted DB, or the total resets on redeploy.
+const DATA_DIR = process.env.DATA_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "data");
+mkdirSync(DATA_DIR, { recursive: true });
+const db = new DatabaseSync(path.join(DATA_DIR, "campaign.db"));
+db.exec(`CREATE TABLE IF NOT EXISTS receipts (
+  fingerprint TEXT PRIMARY KEY,
+  amount REAL NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+const insertReceipt = db.prepare(
+  "INSERT OR IGNORE INTO receipts (fingerprint, amount) VALUES (?, ?)"
+);
+const totalsQuery = db.prepare(
+  "SELECT COALESCE(SUM(amount), 0) AS totalDt, COUNT(*) AS receipts FROM receipts"
+);
+
+function campaignSnapshot() {
+  const row = totalsQuery.get() as { totalDt: number; receipts: number };
+  const totalDt = Math.round(row.totalDt * 1000) / 1000;
+  return {
+    totalDt,
+    receipts: row.receipts,
+    goalDt: CAMPAIGN_GOAL_DT,
+    percent: Math.min(100, (totalDt / CAMPAIGN_GOAL_DT) * 100),
+  };
+}
+
+/** Normalizes "store|date|time|ticket" so two photos of one receipt give the same hash. Only the hash is stored. */
+export function receiptFingerprint(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const norm = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // Needs at least a date and a time worth of digits to be a usable identity.
+  if ((norm.match(/\d/g) || []).length < 8) return null;
+  return createHash("sha256").update(norm).digest("hex");
+}
+
+/** Records a verified donation once per receipt; returns whether it was newly counted. */
+function recordContribution(fingerprint: string | null, amount: number | null) {
+  if (!fingerprint || amount === null) return { counted: false, reason: "no_receipt_id" as const };
+  const result = insertReceipt.run(fingerprint, Math.min(amount, MAX_COUNTED_DT));
+  return result.changes > 0
+    ? { counted: true, reason: null }
+    : { counted: false, reason: "duplicate" as const };
+}
 
 interface ReceiptScanBody {
   imageBase64?: unknown;
@@ -40,6 +95,7 @@ interface ReceiptOcrResult {
   matchedLabel: string | null;
   confidence: "high" | "medium" | "low";
   engine?: "gemini-ai" | "tesseract-ocr";
+  receiptId?: string | null;
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -136,6 +192,11 @@ async function recognizeWithGeminiAI(
               confidence: {
                 type: Type.STRING,
                 description: 'Must be "high", "medium", or "low".',
+              },
+              receiptId: {
+                type: Type.STRING,
+                description:
+                  "Store name, purchase date, purchase time and ticket/transaction number exactly as printed, joined with |. Empty string if the date or time is not legible, or if the receipt is marked SPECIMEN / DEMONSTRATION.",
               },
             },
             required: [
@@ -237,6 +298,9 @@ function parseTunisianReceiptText(rawText: string): ReceiptOcrResult {
   }
 
   if (lineCount > 0 && totalDonation > 0) {
+    const date = rawText.match(/\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b/)?.[0];
+    const time = rawText.match(/\b\d{1,2}:\d{2}(?::\d{2})?\b/)?.[0];
+    const ticket = rawText.match(/(?:ticket|n[°o])\D{0,12}([\d-]{3,})/i)?.[1];
     return {
       status: "found",
       detectedAmount: Math.round(totalDonation * 1000) / 1000,
@@ -244,6 +308,8 @@ function parseTunisianReceiptText(rawText: string): ReceiptOcrResult {
       matchedLabel: firstLabel,
       confidence: "medium",
       engine: "tesseract-ocr",
+      // Specimen receipts (the app's own samples) are never an identity worth counting.
+      receiptId: date && time && !/specimen/i.test(rawText) ? [date, time, ticket ?? ""].join("|") : null,
     };
   }
 
@@ -285,14 +351,48 @@ async function recognizeWithTesseract(
 
 async function startServer() {
   const app = express();
+  app.set("trust proxy", 1); // behind Cloud Run / one reverse proxy: rate limits key on the real client IP
 
+  app.use(
+    helmet({
+      contentSecurityPolicy: IS_DEV
+        ? false // Vite's dev client injects inline scripts
+        : {
+            directives: {
+              "script-src": ["'self'"],
+              "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+              "font-src": ["'self'", "https://fonts.gstatic.com"],
+              "img-src": ["'self'", "data:", "blob:"],
+            },
+          },
+    })
+  );
   app.use(express.json({ limit: "12mb" }));
+
+  const scanLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "RATE_LIMITED", message: "Too many scans, please retry in a few minutes." },
+  });
+  const chatLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "RATE_LIMITED", message: "Too many messages, please retry in a few minutes." },
+  });
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ ok: true });
   });
 
-  app.post("/api/receipt/scan", async (req: Request, res: Response) => {
+  app.get("/api/campaign", (_req: Request, res: Response) => {
+    res.json(campaignSnapshot());
+  });
+
+  app.post("/api/receipt/scan", scanLimiter, async (req: Request, res: Response) => {
     const body = req.body as ReceiptScanBody;
 
     if (
@@ -405,6 +505,10 @@ async function startServer() {
             ? parsed.confidence
             : "medium";
 
+        const fingerprint =
+          safeStatus === "found"
+            ? receiptFingerprint(typeof parsed.receiptId === "string" ? parsed.receiptId : null)
+            : null;
         res.json({
           status: safeStatus,
           detectedAmount,
@@ -412,6 +516,9 @@ async function startServer() {
           matchedLabel,
           confidence,
           engine: "gemini-ai",
+          contribution:
+            safeStatus === "found" ? recordContribution(fingerprint, detectedAmount) : null,
+          campaign: campaignSnapshot(),
         });
         return;
       } catch (err) {
@@ -422,8 +529,15 @@ async function startServer() {
 
     // Real pixel-level OCR fallback via Tesseract.js when Gemini AI experiences 503 high demand
     try {
-      const tessResult = await recognizeWithTesseract(cleanBase64);
-      res.json(tessResult);
+      const { receiptId, ...tessResult } = await recognizeWithTesseract(cleanBase64);
+      res.json({
+        ...tessResult,
+        contribution:
+          tessResult.status === "found"
+            ? recordContribution(receiptFingerprint(receiptId), tessResult.detectedAmount)
+            : null,
+        campaign: campaignSnapshot(),
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[OCR Tesseract error]:", msg);
@@ -434,7 +548,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/sos-chat", async (req: Request, res: Response) => {
+  app.post("/api/sos-chat", chatLimiter, async (req: Request, res: Response) => {
     const body = req.body as SosChatBody;
     const lang = body?.lang === "ar" ? "ar" : body?.lang === "fr" ? "fr" : null;
 
@@ -569,14 +683,14 @@ async function startServer() {
     res.status(statusCode).json({
       error: errorCode,
       message: isAuth
-        ? "Gemini API key permission or configuration issue. Check Settings > Secrets."
+        ? "The SOS assistant is not available right now."
         : isQuota
           ? "Gemini API quota exceeded right now."
           : "Unable to reach the SOS assistant right now.",
     });
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  if (IS_DEV) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
