@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: un-voyage-construit-ensemble
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      # server.ts runs directly; Node strips its TypeScript types (22.18+).
+      - key: NODE_VERSION
+        value: "24"
+      - key: CAMPAIGN_GOAL_DT
+        value: "1000"
+      # Secrets: filled in on the Render dashboard, never committed.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
