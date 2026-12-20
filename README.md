@@ -68,7 +68,9 @@ cp .env.example .env
 | `PORT` | Optional | Server port (defaults to `3000`). |
 | `APP_URL` | Optional | Public base URL of the deployed application. |
 | `CAMPAIGN_GOAL_DT` | Optional | Collective goal in DT that fills the mosaic to 100% (defaults to `1000`). |
-| `DATA_DIR` | Optional | Folder for the SQLite campaign database (defaults to `./data`). Must be a persistent volume in production, or the total resets on redeploy. |
+| `TURSO_DATABASE_URL` | Production | Hosted Turso database holding the campaign total (`libsql://…`). Without it, a local SQLite file is used, which resets on most hosts. |
+| `TURSO_AUTH_TOKEN` | Production | Auth token for that Turso database. |
+| `DATA_DIR` | Optional | Folder for the local SQLite file when Turso is not set (defaults to `./data`). |
 
 ### 3. Run in development mode
 
@@ -111,11 +113,15 @@ The app and API run together on `http://localhost:3000`.
 
 ## Deployment
 
-Because receipt scanning runs on the Express backend (`/api/receipt/scan`), deploy this repository to a Node.js-compatible host (such as **Google Cloud Run**, **Render**, **Railway**, or **Fly.io**):
+The repository ships a `render.yaml` blueprint for **Render** (free web service) with the campaign total stored in **Turso** (free hosted SQLite), so the total survives restarts and redeploys.
 
-1. **Build command**: `npm install && npm run build`
-2. **Start command**: `npm start`
-3. Set `GEMINI_API_KEY` in your host's environment/secrets configuration.
+1. Create a Turso database, then copy its URL (`libsql://…`) and an auth token.
+2. On Render: **New → Blueprint**, pick this repository; Render reads `render.yaml`.
+3. Fill in `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `GEMINI_API_KEY` when Render asks for them.
+
+On the free plan the site sleeps after ~15 minutes without visits and takes ~30–50 s to wake.
+
+Any other Node.js host works too: build with `npm ci && npm run build`, start with `npm start` (Node 22.18+), and set the same variables.
 
 ---
 

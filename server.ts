@@ -9,7 +9,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { receiptFingerprint, type ReceiptParts } from "./receiptIdentity.ts";
 import { mkdirSync } from "fs";
-import { DatabaseSync } from "node:sqlite";
+import { createClient } from "@libsql/client";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,38 +28,42 @@ const CAMPAIGN_GOAL_DT = Number(process.env.CAMPAIGN_GOAL_DT) || 1000;
 // The checkout donation is a 1 DT line, sometimes scanned a few times; more is a misread or a forgery.
 const MAX_COUNTED_DT = 10;
 
-// Note: one SQLite file on local disk; on Cloud Run mount a volume at DATA_DIR or move to a hosted DB, or the total resets on redeploy.
+// Hosted Turso database when TURSO_DATABASE_URL is set (survives restarts and redeploys);
+// otherwise a local SQLite file for development.
 const DATA_DIR = process.env.DATA_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "data");
-mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, "campaign.db"));
-db.exec(`CREATE TABLE IF NOT EXISTS receipts (
+if (!process.env.TURSO_DATABASE_URL) mkdirSync(DATA_DIR, { recursive: true });
+const db = createClient(
+  process.env.TURSO_DATABASE_URL
+    ? { url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN }
+    : { url: `file:${path.join(DATA_DIR, "campaign.db")}` }
+);
+await db.execute(`CREATE TABLE IF NOT EXISTS receipts (
   fingerprint TEXT PRIMARY KEY,
   amount REAL NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
-const insertReceipt = db.prepare(
-  "INSERT OR IGNORE INTO receipts (fingerprint, amount) VALUES (?, ?)"
-);
-const totalsQuery = db.prepare(
-  "SELECT COALESCE(SUM(amount), 0) AS totalDt, COUNT(*) AS receipts FROM receipts"
-);
 
-function campaignSnapshot() {
-  const row = totalsQuery.get() as { totalDt: number; receipts: number };
-  const totalDt = Math.round(row.totalDt * 1000) / 1000;
+async function campaignSnapshot() {
+  const { rows } = await db.execute(
+    "SELECT COALESCE(SUM(amount), 0) AS totalDt, COUNT(*) AS receipts FROM receipts"
+  );
+  const totalDt = Math.round(Number(rows[0].totalDt) * 1000) / 1000;
   return {
     totalDt,
-    receipts: row.receipts,
+    receipts: Number(rows[0].receipts),
     goalDt: CAMPAIGN_GOAL_DT,
     percent: Math.min(100, (totalDt / CAMPAIGN_GOAL_DT) * 100),
   };
 }
 
 /** Records a verified donation once per receipt; returns whether it was newly counted. */
-function recordContribution(fingerprint: string | null, amount: number | null) {
+async function recordContribution(fingerprint: string | null, amount: number | null) {
   if (!fingerprint || amount === null) return { counted: false, reason: "no_receipt_id" as const };
-  const result = insertReceipt.run(fingerprint, Math.min(amount, MAX_COUNTED_DT));
-  return result.changes > 0
+  const result = await db.execute({
+    sql: "INSERT OR IGNORE INTO receipts (fingerprint, amount) VALUES (?, ?)",
+    args: [fingerprint, Math.min(amount, MAX_COUNTED_DT)],
+  });
+  return result.rowsAffected > 0
     ? { counted: true, reason: null }
     : { counted: false, reason: "duplicate" as const };
 }
@@ -388,8 +392,13 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.get("/api/campaign", (_req: Request, res: Response) => {
-    res.json(campaignSnapshot());
+  app.get("/api/campaign", async (_req: Request, res: Response) => {
+    try {
+      res.json(await campaignSnapshot());
+    } catch (err) {
+      console.error("[Campaign DB error]:", err instanceof Error ? err.message : err);
+      res.status(503).json({ error: "CAMPAIGN_UNAVAILABLE" });
+    }
   });
 
   app.post("/api/receipt/scan", scanLimiter, async (req: Request, res: Response) => {
@@ -459,6 +468,10 @@ async function startServer() {
       '- If the image is too blurry, dark, cropped, or not a receipt, set status = "unreadable", detectedAmount = 0, donationLineCount = 0, matchedLabel = "".',
     ].join("\n");
 
+    // 1) Read the receipt (Gemini, else Tesseract). 2) Count it once, outside both reads,
+    // so a database error can never trigger a second read and a second count.
+    let ocr: (Omit<ReceiptOcrResult, "receiptParts"> & { fingerprint: string | null }) | null = null;
+
     const ai = getGeminiClient();
     if (ai) {
       try {
@@ -515,41 +528,48 @@ async function startServer() {
                 ticket: str(raw.ticketNumber),
               })
             : null;
-        res.json({
+        ocr = {
           status: safeStatus,
           detectedAmount,
           donationLineCount,
           matchedLabel,
           confidence,
           engine: "gemini-ai",
-          contribution:
-            safeStatus === "found" ? recordContribution(fingerprint, detectedAmount) : null,
-          campaign: campaignSnapshot(),
-        });
-        return;
+          fingerprint,
+        };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn("[OCR Gemini transient fallback to Tesseract]:", msg);
       }
     }
 
-    // Real pixel-level OCR fallback via Tesseract.js when Gemini AI experiences 503 high demand
+    // Real pixel-level OCR fallback via Tesseract.js when Gemini is missing or unavailable
+    if (!ocr) {
+      try {
+        const { receiptParts, ...tessResult } = await recognizeWithTesseract(cleanBase64);
+        ocr = { ...tessResult, fingerprint: receiptFingerprint(receiptParts ?? null) };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[OCR Tesseract error]:", msg);
+        res.status(502).json({
+          error: "OCR_PROCESSING_ERROR",
+          message: "Unable to process receipt image right now.",
+        });
+        return;
+      }
+    }
+
+    const { fingerprint, ...result } = ocr;
     try {
-      const { receiptParts, ...tessResult } = await recognizeWithTesseract(cleanBase64);
-      res.json({
-        ...tessResult,
-        contribution:
-          tessResult.status === "found"
-            ? recordContribution(receiptFingerprint(receiptParts ?? null), tessResult.detectedAmount)
-            : null,
-        campaign: campaignSnapshot(),
-      });
+      // Record before reading the total so this receipt is included in it.
+      const contribution =
+        result.status === "found" ? await recordContribution(fingerprint, result.detectedAmount) : null;
+      res.json({ ...result, contribution, campaign: await campaignSnapshot() });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("[OCR Tesseract error]:", msg);
-      res.status(502).json({
-        error: "OCR_PROCESSING_ERROR",
-        message: "Unable to process receipt image right now.",
+      console.error("[Campaign DB error]:", err instanceof Error ? err.message : err);
+      res.status(503).json({
+        error: "CAMPAIGN_UNAVAILABLE",
+        message: "Unable to record the receipt right now, please retry.",
       });
     }
   });
