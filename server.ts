@@ -7,7 +7,7 @@ import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { createWorker } from "tesseract.js";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
-import { createHash } from "crypto";
+import { receiptFingerprint, type ReceiptParts } from "./receiptIdentity.ts";
 import { mkdirSync } from "fs";
 import { DatabaseSync } from "node:sqlite";
 
@@ -25,10 +25,10 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
 // Dev server only when asked for: `npm start` must never serve source files.
 const IS_DEV = process.argv.includes("--dev");
 const CAMPAIGN_GOAL_DT = Number(process.env.CAMPAIGN_GOAL_DT) || 1000;
-// Real "1 DT" checkout donations are small; anything above this is a misread or a forgery.
-const MAX_COUNTED_DT = 50;
+// The checkout donation is a 1 DT line, sometimes scanned a few times; more is a misread or a forgery.
+const MAX_COUNTED_DT = 10;
 
-// shortcut: one SQLite file on local disk; on Cloud Run mount a volume at DATA_DIR or move to a hosted DB, or the total resets on redeploy.
+// Note: one SQLite file on local disk; on Cloud Run mount a volume at DATA_DIR or move to a hosted DB, or the total resets on redeploy.
 const DATA_DIR = process.env.DATA_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "data");
 mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, "campaign.db"));
@@ -53,15 +53,6 @@ function campaignSnapshot() {
     goalDt: CAMPAIGN_GOAL_DT,
     percent: Math.min(100, (totalDt / CAMPAIGN_GOAL_DT) * 100),
   };
-}
-
-/** Normalizes "store|date|time|ticket" so two photos of one receipt give the same hash. Only the hash is stored. */
-export function receiptFingerprint(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const norm = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  // Needs at least a date and a time worth of digits to be a usable identity.
-  if ((norm.match(/\d/g) || []).length < 8) return null;
-  return createHash("sha256").update(norm).digest("hex");
 }
 
 /** Records a verified donation once per receipt; returns whether it was newly counted. */
@@ -95,7 +86,7 @@ interface ReceiptOcrResult {
   matchedLabel: string | null;
   confidence: "high" | "medium" | "low";
   engine?: "gemini-ai" | "tesseract-ocr";
-  receiptId?: string | null;
+  receiptParts?: ReceiptParts | null;
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -193,10 +184,19 @@ async function recognizeWithGeminiAI(
                 type: Type.STRING,
                 description: 'Must be "high", "medium", or "low".',
               },
-              receiptId: {
+              purchaseDate: {
                 type: Type.STRING,
                 description:
-                  "Store name, purchase date, purchase time and ticket/transaction number exactly as printed, joined with |. Empty string if the date or time is not legible, or if the receipt is marked SPECIMEN / DEMONSTRATION.",
+                  "Purchase date as printed, DD/MM/YYYY. Empty string if not legible or if the receipt is marked SPECIMEN / DEMONSTRATION.",
+              },
+              purchaseTime: {
+                type: Type.STRING,
+                description: "Purchase time as printed, HH:MM. Empty string if not legible.",
+              },
+              ticketNumber: {
+                type: Type.STRING,
+                description:
+                  "Ticket / transaction number as printed. Empty string if not legible or if the receipt is marked SPECIMEN / DEMONSTRATION.",
               },
             },
             required: [
@@ -309,7 +309,7 @@ function parseTunisianReceiptText(rawText: string): ReceiptOcrResult {
       confidence: "medium",
       engine: "tesseract-ocr",
       // Specimen receipts (the app's own samples) are never an identity worth counting.
-      receiptId: date && time && !/specimen/i.test(rawText) ? [date, time, ticket ?? ""].join("|") : null,
+      receiptParts: /specimen/i.test(rawText) ? null : { date, time, ticket },
     };
   }
 
@@ -505,9 +505,15 @@ async function startServer() {
             ? parsed.confidence
             : "medium";
 
+        const str = (v: unknown) => (typeof v === "string" ? v : null);
+        const raw = parsed as Record<string, unknown>;
         const fingerprint =
           safeStatus === "found"
-            ? receiptFingerprint(typeof parsed.receiptId === "string" ? parsed.receiptId : null)
+            ? receiptFingerprint({
+                date: str(raw.purchaseDate),
+                time: str(raw.purchaseTime),
+                ticket: str(raw.ticketNumber),
+              })
             : null;
         res.json({
           status: safeStatus,
@@ -529,12 +535,12 @@ async function startServer() {
 
     // Real pixel-level OCR fallback via Tesseract.js when Gemini AI experiences 503 high demand
     try {
-      const { receiptId, ...tessResult } = await recognizeWithTesseract(cleanBase64);
+      const { receiptParts, ...tessResult } = await recognizeWithTesseract(cleanBase64);
       res.json({
         ...tessResult,
         contribution:
           tessResult.status === "found"
-            ? recordContribution(receiptFingerprint(receiptId), tessResult.detectedAmount)
+            ? recordContribution(receiptFingerprint(receiptParts ?? null), tessResult.detectedAmount)
             : null,
         campaign: campaignSnapshot(),
       });

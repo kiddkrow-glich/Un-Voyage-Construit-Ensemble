@@ -442,8 +442,8 @@ export const COPY = {
       ar: "هذا الوصل محتسب مسبقًا في الفسيفساء. شكرًا مجددًا على مبادرتك!",
     },
     notCountedBanner: {
-      fr: "Merci ! La date et l'heure du reçu étaient illisibles, il n'a donc pas été ajouté au total collectif.",
-      ar: "شكرًا! تعذّرت قراءة تاريخ الوصل ووقته، لذلك لم يُضف إلى المجموع الجماعي.",
+      fr: "Merci ! La date, l'heure ou le numéro du reçu étaient illisibles, ou le reçu a plus de 60 jours : il n'a donc pas été ajouté au total collectif.",
+      ar: "شكرًا! تعذّرت قراءة تاريخ الوصل أو وقته أو رقمه، أو أن الوصل أقدم من 60 يومًا، لذلك لم يُضف إلى المجموع الجماعي.",
     },
     joinedBanner: {
       fr: "Votre contribution prend place dans la mosaïque collective.",
