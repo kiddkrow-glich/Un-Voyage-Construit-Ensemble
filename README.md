@@ -67,6 +67,8 @@ cp .env.example .env
 | `GEMINI_API_KEY` | Recommended | Enables Gemini Vision receipt analysis (falls back to local `tesseract.js` OCR if omitted or unavailable). |
 | `PORT` | Optional | Server port (defaults to `3000`). |
 | `APP_URL` | Optional | Public base URL of the deployed application. |
+| `CAMPAIGN_GOAL_DT` | Optional | Collective goal in DT that fills the mosaic to 100% (defaults to `1000`). |
+| `DATA_DIR` | Optional | Folder for the SQLite campaign database (defaults to `./data`). Must be a persistent volume in production, or the total resets on redeploy. |
 
 ### 3. Run in development mode
 

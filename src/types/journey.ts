@@ -27,6 +27,20 @@ export interface OcrScanResponse {
   matchedLabel: string | null;
   confidence: "high" | "medium" | "low";
   engine?: string;
+  contribution?: ContributionResult | null;
+  campaign?: CampaignSnapshot;
+}
+
+export interface ContributionResult {
+  counted: boolean;
+  reason: "duplicate" | "no_receipt_id" | null;
+}
+
+export interface CampaignSnapshot {
+  totalDt: number;
+  receipts: number;
+  goalDt: number;
+  percent: number;
 }
 
 export interface JourneyStopInfo {

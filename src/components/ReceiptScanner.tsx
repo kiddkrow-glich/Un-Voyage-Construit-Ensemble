@@ -10,11 +10,16 @@ import {
   Upload,
 } from "lucide-react";
 import { COPY, formatCurrencyDT } from "../i18n/translations";
-import type { Language, OcrErrorKind, OcrScanResponse } from "../types/journey";
+import type {
+  ContributionResult,
+  Language,
+  OcrErrorKind,
+  OcrScanResponse,
+} from "../types/journey";
 
 interface ReceiptScannerProps {
   lang: Language;
-  onConfirmAmount: (amount: number) => void;
+  onConfirmAmount: (amount: number, contribution: ContributionResult | null) => void;
 }
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -122,9 +127,10 @@ export const ReceiptScanner: React.FC<ReceiptScannerProps> = ({
   };
 
   const handleConfirm = (amount: number) => {
+    const contribution = ocrResult?.contribution ?? null;
     setPreviewUrl(null);
     setOcrResult(null);
-    onConfirmAmount(amount);
+    onConfirmAmount(amount, contribution);
   };
 
   const resetScanner = () => {
