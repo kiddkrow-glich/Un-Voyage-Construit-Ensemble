@@ -21,6 +21,7 @@ export function receiptFingerprint(parts: ReceiptParts | null, now = new Date())
   const t = parts.time?.trim().match(/^(\d{1,2})[:h](\d{2})/i);
   const ticket = (parts.ticket ?? "").replace(/\D/g, "");
   if (!d || !t || ticket.length < 3) return null;
+  const ticketKey = ticket.replace(/^0+(?=\d)/, ""); // "0777-21" and "777-21" are one ticket
 
   const [day, month] = [Number(d[1]), Number(d[2])];
   const year = d[3].length === 2 ? 2000 + Number(d[3]) : Number(d[3]);
@@ -34,5 +35,5 @@ export function receiptFingerprint(parts: ReceiptParts | null, now = new Date())
 
   const iso = date.toISOString().slice(0, 10);
   const hhmm = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-  return createHash("sha256").update(`${iso}|${hhmm}|${ticket}`).digest("hex");
+  return createHash("sha256").update(`${iso}|${hhmm}|${ticketKey}`).digest("hex");
 }

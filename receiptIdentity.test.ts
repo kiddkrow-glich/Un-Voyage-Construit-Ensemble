@@ -9,6 +9,10 @@ test("same receipt read differently by two engines gives one identity", () => {
   const tesseract = receiptFingerprint({ date: "19.12.26", time: "10:05:33", ticket: "N 077721" }, now);
   assert.ok(gemini);
   assert.equal(gemini, tesseract);
+  assert.equal(
+    receiptFingerprint({ date: "19/12/2026", time: "10:05", ticket: "777-21" }, now),
+    gemini
+  );
 });
 
 test("missing ticket, impossible date, stale or future receipts are not counted", () => {
