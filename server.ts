@@ -468,6 +468,10 @@ async function startServer() {
       '- If the image is too blurry, dark, cropped, or not a receipt, set status = "unreadable", detectedAmount = 0, donationLineCount = 0, matchedLabel = "".',
     ].join("\n");
 
+    // 1) Read the receipt (Gemini, else Tesseract). 2) Count it once, outside both reads,
+    // so a database error can never trigger a second read and a second count.
+    let ocr: (Omit<ReceiptOcrResult, "receiptParts"> & { fingerprint: string | null }) | null = null;
+
     const ai = getGeminiClient();
     if (ai) {
       try {
@@ -524,40 +528,48 @@ async function startServer() {
                 ticket: str(raw.ticketNumber),
               })
             : null;
-        // Record before reading the total so this receipt is included in it.
-        const contribution =
-          safeStatus === "found" ? await recordContribution(fingerprint, detectedAmount) : null;
-        res.json({
+        ocr = {
           status: safeStatus,
           detectedAmount,
           donationLineCount,
           matchedLabel,
           confidence,
           engine: "gemini-ai",
-          contribution,
-          campaign: await campaignSnapshot(),
-        });
-        return;
+          fingerprint,
+        };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn("[OCR Gemini transient fallback to Tesseract]:", msg);
       }
     }
 
-    // Real pixel-level OCR fallback via Tesseract.js when Gemini AI experiences 503 high demand
+    // Real pixel-level OCR fallback via Tesseract.js when Gemini is missing or unavailable
+    if (!ocr) {
+      try {
+        const { receiptParts, ...tessResult } = await recognizeWithTesseract(cleanBase64);
+        ocr = { ...tessResult, fingerprint: receiptFingerprint(receiptParts ?? null) };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[OCR Tesseract error]:", msg);
+        res.status(502).json({
+          error: "OCR_PROCESSING_ERROR",
+          message: "Unable to process receipt image right now.",
+        });
+        return;
+      }
+    }
+
+    const { fingerprint, ...result } = ocr;
     try {
-      const { receiptParts, ...tessResult } = await recognizeWithTesseract(cleanBase64);
+      // Record before reading the total so this receipt is included in it.
       const contribution =
-        tessResult.status === "found"
-          ? await recordContribution(receiptFingerprint(receiptParts ?? null), tessResult.detectedAmount)
-          : null;
-      res.json({ ...tessResult, contribution, campaign: await campaignSnapshot() });
+        result.status === "found" ? await recordContribution(fingerprint, result.detectedAmount) : null;
+      res.json({ ...result, contribution, campaign: await campaignSnapshot() });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("[OCR Tesseract error]:", msg);
-      res.status(502).json({
-        error: "OCR_PROCESSING_ERROR",
-        message: "Unable to process receipt image right now.",
+      console.error("[Campaign DB error]:", err instanceof Error ? err.message : err);
+      res.status(503).json({
+        error: "CAMPAIGN_UNAVAILABLE",
+        message: "Unable to record the receipt right now, please retry.",
       });
     }
   });
